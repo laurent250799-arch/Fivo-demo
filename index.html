@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no" />
+  <title>Fivo — demo</title>
+  <style>
+    :root { --bg1:#ff5ea8; --bg2:#7a2fff; }
+    html,body{margin:0;padding:0;height:100%;font-family:-apple-system,system-ui,Segoe UI,Roboto,Inter,Arial}
+    .grad{min-height:100%;background:linear-gradient(135deg,var(--bg1),var(--bg2));display:flex;align-items:center;justify-content:center;padding:24px}
+    .card{background:#fff;border-radius:20px;max-width:420px;width:100%;box-shadow:0 12px 40px rgba(0,0,0,.2);overflow:hidden}
+    .head{padding:22px 22px 8px}
+    .logo{font-weight:800;font-size:28px;letter-spacing:.2px;background:linear-gradient(135deg,#7a2fff,#ff5ea8);-webkit-background-clip:text;background-clip:text;color:transparent}
+    .sub{color:#555;margin-top:4px}
+    .content{padding:16px 22px 22px}
+    .preview{position:relative;border-radius:14px;overflow:hidden;background:#f3f3f3;aspect-ratio:9/16;display:flex;align-items:center;justify-content:center}
+    .preview img{width:100%;height:100%;object-fit:cover}
+    .overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:14px;pointer-events:none}
+    .badge{align-self:flex-start;background:rgba(0,0,0,.55);color:#fff;border-radius:999px;padding:6px 10px;font-size:12px;backdrop-filter:saturate(180%) blur(6px)}
+    .caption{align-self:center;background:rgba(0,0,0,.55);color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;max-width:90%;text-align:center;backdrop-filter:saturate(180%) blur(6px)}
+    .row{display:flex;gap:10px;margin-top:14px}
+    button{flex:1;border:none;border-radius:12px;padding:12px 14px;font-weight:700;font-size:15px}
+    .pri{background:#111;color:#fff}
+    .sec{background:#eee}
+    .hint{font-size:12px;color:#666;margin-top:8px}
+    .center{display:flex;justify-content:center}
+    .small{font-size:12px;color:#444;margin-top:10px}
+    input[type=file]{display:none}
+  </style>
+</head>
+<body>
+  <div class="grad">
+    <div class="card">
+      <div class="head">
+        <div class="logo">Fivo</div>
+        <div class="sub">Your life in 5 seconds</div>
+      </div>
+      <div class="content">
+        <label class="preview" id="previewLabel" for="pick">
+          <input id="pick" type="file" accept="image/*;capture=camera">
+          <span id="ph" style="color:#777;">Prends une photo</span>
+          <img id="img" alt="" style="display:none"/>
+          <div class="overlay" id="ov" style="display:none">
+            <div class="badge">Fivo · 5s</div>
+            <div class="caption" id="cap">“Le café qui a déclenché la révolution des ours polaires.”</div>
+          </div>
+        </label>
+        <div class="row">
+          <button class="sec" id="random">Idée aléatoire</button>
+          <button class="pri" id="create">Créer (démo)</button>
+        </div>
+        <div class="hint">Démo hors-ligne : génère une image prête à partager. Version vidéo 5s quand tu connecteras le backend.</div>
+        <div class="center"><div class="small" id="status"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const pick = document.getElementById('pick');
+    const img = document.getElementById('img');
+    const ph = document.getElementById('ph');
+    const ov = document.getElementById('ov');
+    const cap = document.getElementById('cap');
+    const statusEl = document.getElementById('status');
+
+    const prompts = [
+      "“Le café qui a déclenché la révolution des ours polaires.”",
+      "“Le selfie qui a sauvé la galaxie, rien que ça.”",
+      "“5 secondes avant que ton chat devienne maire.”",
+      "“Ce croissant ? Prix Nobel de la paix 2031.”",
+      "“Breaking: ta tasse lance une startup licorne.”",
+      "“Photo retrouvée dans une capsule temporelle.”"
+    ];
+
+    document.getElementById('random').addEventListener('click', () => {
+      cap.textContent = prompts[Math.floor(Math.random()*prompts.length)];
+      ov.style.display = 'flex';
+    });
+
+    pick.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const url = URL.createObjectURL(file);
+      img.src = url;
+      img.onload = () => URL.revokeObjectURL(url);
+      img.style.display = 'block';
+      ph.style.display = 'none';
+      ov.style.display = 'flex';
+      statusEl.textContent = '';
+    });
+
+    document.getElementById('create').addEventListener('click', async () => {
+      try {
+        statusEl.textContent = 'Création…';
+        const canvas = await renderPreviewToCanvas();
+        canvas.toBlob(async (blob) => {
+          statusEl.textContent = 'Prêt. Partage…';
+          const file = new File([blob], 'fivo_demo.png', { type: 'image/png' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: 'Fivo', text: 'Ma vie en 5 secondes (démo)' });
+          } else {
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'fivo_demo.png';
+            a.click();
+            URL.revokeObjectURL(a.href);
+            alert('Image enregistrée.');
+          }
+          statusEl.textContent = '';
+        }, 'image/png');
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Erreur : ' + err.message;
+      }
+    });
+
+    async function renderPreviewToCanvas() {
+      const card = document.querySelector('.preview');
+      const rect = card.getBoundingClientRect();
+      const w = Math.round(rect.width), h = Math.round(rect.height);
+      const canvas = document.createElement('canvas');
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      canvas.width = w * dpr; canvas.height = h * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = '#f3f3f3'; ctx.fillRect(0, 0, w, h);
+      if (img.src) {
+        await new Promise(res => { if (img.complete) res(); else img.onload = res; });
+        const iw = img.naturalWidth, ih = img.naturalHeight;
+        const arImg = iw/ih, arBox = w/h;
+        let dw, dh, dx, dy;
+        if (arImg > arBox) { dh = h; dw = dh*arImg; dx = (w - dw)/2; dy = 0; }
+        else { dw = w; dh = dw/arImg; dx = 0; dy = (h - dh)/2; }
+        ctx.drawImage(img, dx, dy, dw, dh);
+      }
+      drawPill(ctx, 10, 10, "Fivo · 5s", 12);
+      drawCaption(ctx, w/2, h - 12, cap.textContent, 14, w*0.9);
+      return canvas;
+    }
+
+    function drawPill(ctx, x, y, text, fs) {
+      ctx.font = `${fs}px -apple-system,system-ui,Segoe UI,Roboto,Inter,Arial`;
+      const padX = 10, padY = 6;
+      const m = ctx.measureText(text);
+      const bw = m.width + padX*2, bh = fs + padY*2;
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      roundRect(ctx, x, y, bw, bh, 999); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.fillText(text, x+padX, y+fs+padY-2);
+    }
+
+    function drawCaption(ctx, cx, yBottom, text, fs, maxW) {
+      ctx.font = `${fs}px -apple-system,system-ui,Segoe UI,Roboto,Inter,Arial`;
+      const lines = wrapText(ctx, text || "", maxW - 24);
+      const padX = 12, padY = 8;
+      const lineH = fs + 4;
+      const h = padY*2 + lines.length*lineH;
+      const w = Math.min(maxW, Math.max(...lines.map(l=>ctx.measureText(l).width)) + padX*2);
+      const x = cx - w/2, y = yBottom - h;
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      roundRect(ctx, x, y, w, h, 12); ctx.fill();
+      ctx.fillStyle = '#fff';
+      lines.forEach((l,i)=>ctx.fillText(l, x+padX, y+padY + (i+1)*lineH - 6));
+    }
+
+    function wrapText(ctx, text, maxWidth) {
+      const words = (text||"").split(' ');
+      const lines = []; let line = '';
+      for (const w of words) {
+        const test = (line?line+' ':'') + w;
+        if (ctx.measureText(test).width <= maxWidth) line = test;
+        else { if (line) lines.push(line); line = w; }
+      }
+      if (line) lines.push(line);
+      return lines;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      const rr = Math.min(r, w/2, h/2);
+      ctx.beginPath();
+      ctx.moveTo(x+rr, y);
+      ctx.arcTo(x+w, y, x+w, y+h, rr);
+      ctx.arcTo(x+w, y+h, x, y+h, rr);
+      ctx.arcTo(x, y+h, x, y, rr);
+      ctx.arcTo(x, y, x+w, y, rr);
+      ctx.closePath();
+    }
+  </script>
+</body>
+</html>
